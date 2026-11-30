@@ -5,9 +5,9 @@
  * read. Never "safe" or "unsafe", no score, no word about intent.
  */
 
-import type { AutomationFlag, CreatorCardRead, CreatorHistoryView, FactView, IssuerPowerView, OfficialAssetView, Proof, ResponseMeta, TokenAssessment } from './types.js';
+import type { AutomationFlag, CreatorCardRead, CreatorHistoryView, FactView, IssuerPowerView, OfficialAssetView, Proof, RecipientCheckResponse, ResponseMeta, SignatureView, TokenAssessment, Verdict } from './types.js';
 
-/** `held`: answered from what the core holds, no credit spent; `read`: read from the chain now; `stale`: held and older than usual, because today's credits for new reads are spent. */
+/** `held`: answered from what the core holds, no credit spent (never with `credits` above 0); `read`: read from the chain now, in whole or in part (a kept answer topped up counts as read); `stale`: held and older than usual, because today's credits for new reads are spent. */
 export type PublicCache = 'held' | 'read' | 'stale';
 
 export interface PublicMeta {
@@ -43,7 +43,7 @@ export interface PublicWarning {
 export interface PublicNotRead {
   /** `age`, `creator`, `creator_history`, `holders`. */
   readonly what: string;
-  /** `depth` (not asked for), `not_proven`, `in_part`, `daily_cap`, `large_wallet`, `request_budget`, `largest_accounts_unavailable`. */
+  /** `depth` (not asked for), `not_proven`, `in_part`, `daily_cap`, `large_wallet`, `request_budget`, `largest_accounts_unavailable`, `program_owned` (most of the largest holders are accounts of programs the lists do not know). */
   readonly reason: string;
 }
 
@@ -63,6 +63,16 @@ export interface PublicTokenResponse {
   /** On a listed asset's own mint: what its issuer can do, as facts with text and message code, never as warnings. */
   readonly issuerPowers: readonly IssuerPowerView[];
   readonly official: OfficialAssetView | null;
+  /**
+   * Present on a listed asset's mint (17 November 2026): a well-known token whose mint address matches the mint its
+   * issuer publishes at `source`. By address only; a token with the same name or ticker under another mint has no
+   * such field and gets the full check. Its age, creator and holders are no part of its check.
+   */
+  readonly listed?: { readonly mint: string; readonly ticker: string; readonly issuer: string; readonly source: string; readonly messageCode: string; readonly text: string };
+  /** 1.49.0: allow, review or block, with the reasons (`Verdict`). */
+  readonly verdict: Verdict;
+  /** 1.50.0: the verdict's signature while the core holds a signing key (`SignatureView`); the subject signed is `subject.address`. */
+  readonly signature?: SignatureView;
   /** The wallet that signed the launch and its record, when read. */
   /** 1.48.0: each count of the card has its read state (ReadCount): null means not read, not zero. */
   readonly creator: { readonly address: string | null; readonly card: CreatorCardRead | null };
@@ -117,7 +127,14 @@ export interface PublicWalletResponse {
   readonly complete: boolean;
   /** 1.48.0: `history` when the wallet's history was not read whole. */
   readonly unread: readonly 'history'[];
+  /** 1.49.0: allow, review or block, with the reasons (`Verdict`). */
+  readonly verdict: Verdict;
+  /** 1.50.0: the verdict's signature while the core holds a signing key (`SignatureView`); the subject signed is `subject.address`. */
+  readonly signature?: SignatureView;
 }
+
+/** 1.49.0: POST /v1/public/recipient: the recipient check (`RecipientCheckResponse`) with the public meta. */
+export type PublicRecipientResponse = Omit<RecipientCheckResponse, 'meta'> & { readonly meta: PublicMeta };
 
 /** POST /v1/public/transaction (1.36.0, beta): a transaction to check before it is signed. It is simulated, never sent, never stored, never logged. */
 export interface PublicTransactionRequest {
@@ -262,6 +279,22 @@ export interface InviteActivatedResponse {
  * browser may call it from https://noventia.xyz only. 429 `rate_limited` with `Retry-After` past 60 calls a
  * minute from one address.
  */
+/**
+ * GET /v1/public/stats/non-wallet (owner, 19 November 2026): USDC and USDT held by token accounts whose owner is a
+ * token's own address (13 token addresses on the curve, of 15 popular tokens), read every 10 minutes from public
+ * chain data. `usd` is the exact sum in US dollars (both coins at 1 USD; up to 6 decimals), `usdExact` the same as a
+ * decimal string with 6 decimals, `accounts` the accounts that hold some, `readAt` when it was read (UTC). `stale` is
+ * true when the last good read is more than 30 minutes old. 503 source_unavailable while nothing is read yet; never a
+ * zero.
+ */
+export interface NonWalletStatsResponse {
+  readonly usd: number;
+  readonly usdExact: string;
+  readonly accounts: number;
+  readonly readAt: string;
+  readonly stale: boolean;
+}
+
 export interface PublicStatusResponse {
   readonly meta: ResponseMeta;
   /** When this answer was made, ISO 8601 UTC. */
@@ -272,6 +305,28 @@ export interface PublicStatusResponse {
     /** When the service was last seen or asked; null while `unknown`. */
     readonly checkedAt: string | null;
   }[];
+}
+
+/**
+ * 1.50.0. A public key that verdicts are signed with (docs/VERDICT_SIGNATURE.md). `publicKey`: the raw 32-byte ed25519
+ * key, base64url with no padding. `from`: when the core first started with it as its current key (ISO 8601, UTC), or
+ * null when that is not known.
+ */
+export interface VerdictKeyView {
+  readonly keyId: string;
+  readonly alg: 'ed25519';
+  readonly publicKey: string;
+  readonly from: string | null;
+}
+
+/**
+ * 1.50.0. GET /v1/public/keys, no key, no credit (owner, 20 November 2026): the keys that check `signature` in an
+ * answer. The current key comes first; after a rotation the earlier key stays listed, so what it signed can still be
+ * checked. Empty while the core signs nothing. `Cache-Control: public, max-age=3600`. A browser may call it from
+ * the origins of GET /v1/public/status; a caller with no Origin always.
+ */
+export interface PublicKeysResponse {
+  readonly keys: readonly VerdictKeyView[];
 }
 
 /** POST /v1/owner/partners (owner key): the new partner and its key, shown this once and never again. */
@@ -286,4 +341,39 @@ export interface OwnerPartnersResponse {
   readonly meta: ResponseMeta;
   readonly partners: readonly PartnerView[];
   readonly share: { readonly spent: number; readonly cap: number };
+}
+
+/** One tokenized stock or fund of the official list (GET /v1/public/stocks). */
+export interface PublicStockRow {
+  readonly ticker: string;
+  readonly name: string;
+  readonly kind: 'tokenized-stock' | 'tokenized-fund';
+  readonly issuer: string;
+  /** The Solana mint the issuer publishes. */
+  readonly mint: string;
+  /** The token program the mint is under, as read on chain with the list; null when it was not read. */
+  readonly tokenProgram: 'token' | 'token-2022' | null;
+  /** The issuer's own page the mint was read from. */
+  readonly source: string;
+  /** YYYY-MM-DD the source was read. */
+  readonly readOn: string;
+}
+
+/**
+ * GET /v1/public/stocks (owner, 21 November 2026): the tokenized stocks and funds of the official list, each with the
+ * mint its issuer publishes. No key, no credit, no chain read: the list the token check holds in memory. `issuers` and
+ * `readOn` describe the whole list; `total` counts the rows that match `issuer` and `q`; `stocks` is one page of them
+ * (`limit` 1 to 500, 200 when not given) and `next` is the `after` value of the next page, or null on the last.
+ */
+export interface PublicStocksResponse {
+  /** The version of the official list; it changes with every change of the list. */
+  readonly version: number;
+  /** The version of the listed mints, where the funds are kept. */
+  readonly listedVersion: number;
+  /** The newest date a source of the list was read, YYYY-MM-DD. */
+  readonly readOn: string;
+  readonly issuers: readonly { readonly issuer: string; readonly source: string; readonly readOn: string; readonly count: number }[];
+  readonly total: number;
+  readonly stocks: readonly PublicStockRow[];
+  readonly next: string | null;
 }

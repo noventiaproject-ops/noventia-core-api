@@ -109,6 +109,35 @@ export interface EpEvent {
   /** ISO 8601, UTC. */
   readonly at: string;
   readonly factIds: NonEmptyArray<string>;
+  /**
+   * Rules version 4, in the contract version that ships it: present only on an event with no transaction behind it
+   * (the first wallet connected, the first check). The proof of such an event is the date the core recorded and the
+   * sentence that says so. Its one fact id names the core's own record; `facts` holds no fact with that id.
+   * An event without this field is proven by its facts, as before.
+   */
+  readonly recorded?: EpEventRecord;
+}
+
+/**
+ * `POST /v1/passport/first-check` (rules version 4; owner, 22 November 2026): the app's backend says, with the
+ * person's consent, that the holder made a first check. The body is exactly `{ "noventiaId" }`; any other field is
+ * refused, so nothing of what was checked can travel. The core keeps its own date, once: a repeat answers the first
+ * date and `already: true`.
+ */
+export interface FirstCheckResponse {
+  readonly meta: ResponseMeta;
+  readonly recorded: EpEventRecord;
+  /** True when the date was recorded by an earlier call. */
+  readonly already: boolean;
+}
+
+/** What stands behind an EP event that has no transaction: the date the core recorded, and the words for it. */
+export interface EpEventRecord {
+  /** ISO 8601, UTC: the date the core recorded. */
+  readonly at: string;
+  readonly messageCode: string;
+  /** The English sentence of `messageCode`. */
+  readonly message: string;
 }
 
 /**
@@ -172,6 +201,40 @@ export interface SealView {
   readonly status: 'earned' | 'suspended';
 }
 
+/** One line of "what earns EP now" in a branch: a ready English sentence with its code, the EP and the cap. */
+export interface GrowthRule {
+  readonly event: string;
+  readonly messageCode: string;
+  readonly text: string;
+  readonly ep: number;
+  readonly cap: { readonly count: number; readonly per: string } | null;
+  readonly capMessageCode: string | null;
+  readonly capText: string | null;
+}
+
+/**
+ * How a branch's level grows (POST /v1/passport with contract 1.48; owner, 17 November 2026).
+ * `live`: the rules that earn EP now, the level thresholds, the EP so far and the way to the next level.
+ * `ep` is a ReadCount over every linked wallet: `full` gives `value`; `partial` gives only `atLeast`
+ * ("at least N EP") and `next.epToGo` is null; `none` gives neither. `planned` (LP, Early) and
+ * `updating` (a branch whose rules are being changed) carry one sentence and no number.
+ */
+export type BranchGrowth =
+  | {
+      readonly status: 'live';
+      /** The version of the branch rules the numbers were computed by. */
+      readonly method: number;
+      readonly readState: ReadState;
+      readonly ep: ReadCount;
+      readonly level: LevelNumber | null;
+      /** EP needed for L1 to L5. */
+      readonly thresholds: readonly number[];
+      /** Null at L5, and while the branch is frozen or flagged. */
+      readonly next: { readonly level: LevelNumber; readonly atEp: number; readonly epToGo: number | null } | null;
+      readonly rules: readonly GrowthRule[];
+    }
+  | { readonly status: 'planned' | 'updating'; readonly messageCode: string; readonly text: string };
+
 /** The only place EP and a level appear. Both count within this one branch. */
 export interface BranchStanding {
   readonly branch: BranchId;
@@ -187,6 +250,8 @@ export interface BranchStanding {
   readonly flag: AutomationFlag | null;
   /** Level seals (1.7.0), L1 upwards in the order earned; suspended while the branch is frozen. */
   readonly seals?: readonly SealView[];
+  /** Only for a client that asks with contract 1.48 or later; absent for 1.47 and for no contract. */
+  readonly growth?: BranchGrowth;
   readonly ruleId: string;
   readonly ruleVersion: number;
 }
@@ -549,6 +614,99 @@ export interface CompletenessV148 {
 
 /** 1.48.0: GET /v1/check/token/{mint} for a client that asks with contract 1.48 or later. */
 export type TokenCheckResponseV148 = Omit<TokenCheckResponse, 'creatorCard'> & CompletenessV148 & { readonly creatorCard: CreatorCardRead | null; readonly contract: '1.48' };
+/** 1.49.0: the token and wallet checks for a client that asks with contract 1.49 or later: the 1.48 shape and the verdict. */
+/** 1.50.0: `signature` beside the verdict while the core holds a signing key (`SignatureView`). */
+export type TokenCheckResponseV149 = Omit<TokenCheckResponseV148, 'contract'> & { readonly contract: '1.49'; readonly verdict: Verdict; readonly signature?: SignatureView };
+export type WalletCheckResponseV149 = Omit<WalletCheckResponseV148, 'contract'> & { readonly contract: '1.49'; readonly verdict: Verdict; readonly signature?: SignatureView };
+
+/**
+ * 1.49.0 (owner, 17 November 2026): the verdict of a check, the same in the token, wallet and recipient checks.
+ * `decision` is the strictest of the reasons. Anything not read, or read in part, is `review` and never `allow`:
+ * with `complete` false the decision is never `allow`. A reason names a fact about the address or the action,
+ * with the facts and proofs behind it and its sentence from the message catalog; none says anything about a person.
+ * The sentence of `allow` is "No warnings found. Read in full."
+ */
+export type VerdictDecision = 'allow' | 'review' | 'block';
+export interface VerdictReason {
+  /** A stable name: a warning's code (`liquidityPull`), `not_read.<part>`, `first_transfer`, `look_alike_address` and so on (docs/VERDICT.md). */
+  readonly code: string;
+  readonly decision: VerdictDecision;
+  readonly messageCode: string;
+  readonly text: string;
+  readonly params: Readonly<Record<string, string | number>>;
+  readonly factIds: readonly string[];
+  readonly proofs: readonly Proof[];
+}
+export interface Verdict {
+  readonly decision: VerdictDecision;
+  /** Everything the verdict needs was read. */
+  readonly complete: boolean;
+  /** The strictest first. Never empty. */
+  readonly reasons: readonly VerdictReason[];
+}
+
+/**
+ * 1.50.0 (owner, 20 November 2026; docs/VERDICT_SIGNATURE.md): the Noventia signature of a verdict, beside `verdict`
+ * in every answer that carries one, present only while the core holds a signing key. `value` is the 64-byte ed25519
+ * signature, base64url with no padding, over the RFC 8785 canonical JSON of
+ * `{ v: 1, kind, subject, verdict, asOf, contract }` in UTF-8. The public key of `keyId` is at GET /v1/public/keys.
+ * An answer with no `signature` is simply not signed.
+ */
+export interface SignatureView {
+  readonly alg: 'ed25519';
+  /** The id of the key that signed, as GET /v1/public/keys lists it. */
+  readonly keyId: string;
+  readonly value: string;
+  /** The name of the signed form. */
+  readonly signed: 'noventia.verdict.v1';
+}
+
+/** 1.49.0: POST /v1/check/recipient. `amount` is a whole number in the smallest units (lamports, or the token's raw units). */
+export interface RecipientCheckRequest {
+  /**
+   * The sending wallet. 1.50.0: optional. Without it only the recipient's account is read (1 credit): a token mint, a
+   * program or a token account that cannot receive what is sent gives block; a wallet gives review, not read, with
+   * the advice to add the sending wallet. Never allow.
+   */
+  readonly from?: string | null;
+  readonly to: string;
+  /** The token to be sent; absent or null for SOL. */
+  readonly mint?: string | null;
+  readonly amount?: string | null;
+}
+
+/**
+ * 1.49.0: POST /v1/check/recipient: is this the address the sender means to pay, and what does the chain say about
+ * it. Public chain facts only: nothing of a passport, no EP, no level, no label of a project's list.
+ */
+export interface RecipientCheckResponse {
+  readonly meta: ResponseMeta;
+  /** `1.50` when the call named no sender (1.50.0), else `1.49`. */
+  readonly contract: '1.49' | '1.50';
+  /** `from` is null when the call named no sender (1.50.0). */
+  readonly subject: { readonly from: string | null; readonly to: string; readonly mint: string | null; readonly amount: string | null };
+  /**
+   * What `to` is on chain: `wallet` (also an address with no account yet); `recognized` (an exchange, bridge,
+   * launchpad or named program of GET /v1/recognized); `token_account` (with its mint and owner); `token_mint`;
+   * `program` (a program or an account of one).
+   */
+  readonly account: {
+    readonly kind: 'wallet' | 'recognized' | 'token_account' | 'token_mint' | 'program';
+    readonly recognized: { readonly list: 'exchange' | 'launchpad' | 'bridge' | 'program'; readonly name: string; readonly source: string } | null;
+    readonly tokenAccount: { readonly mint: string; readonly owner: string } | null;
+  };
+  /** The recipient's first transaction, with its proof; empty when none was read. */
+  readonly facts: readonly FactView[];
+  /** Days since the recipient's first transaction; null when it has none or was not read. */
+  readonly ageDays: number | null;
+  /** How far each side was read. `sender` is `full` only when every transfer of its history is known. */
+  readonly read: { readonly recipient: ReadState; readonly sender: ReadState };
+  /** The amount in US dollars when it was given and could be valued, else null. */
+  readonly amountUsd: number | null;
+  readonly verdict: Verdict;
+  /** 1.50.0: the verdict's signature while the core holds a signing key (`SignatureView`); the subject signed is `subject`. */
+  readonly signature?: SignatureView;
+}
 
 /** 1.48.0: GET /v1/check/wallet/{address} for a client that asks with contract 1.48 or later. */
 export type WalletCheckResponseV148 = Omit<WalletCheckResponse, 'card'> & { readonly card: CreatorCardRead; readonly complete: boolean; readonly unread: readonly 'history'[]; readonly contract: '1.48' };
@@ -1097,4 +1255,4 @@ export interface RulesResponse {
   readonly freeze: { readonly what: string; readonly until: string; readonly appeal: string };
 }
 
-export type ApiResponse = PassportResponse | WalletCheckResponse | TokenCheckResponse | FoundResponse | YourAirdropsResponse | ActivityResponse | RulesResponse | LinkWalletResponse | UnlinkWalletResponse | PrivacyResponse | PublicCardResponse;
+export type ApiResponse = FirstCheckResponse | PassportResponse | WalletCheckResponse | TokenCheckResponse | FoundResponse | YourAirdropsResponse | ActivityResponse | RulesResponse | LinkWalletResponse | UnlinkWalletResponse | PrivacyResponse | PublicCardResponse;

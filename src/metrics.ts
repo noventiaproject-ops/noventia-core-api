@@ -82,6 +82,11 @@ export type MetricCounter = (typeof METRIC_COUNTERS)[number];
  *   this service, `ceiling` the day's ceiling, `cycle_used` and `cycle_left` the plan's cycle.
  * - `queue`: `now` wallets waiting in the read queue at the last minute of the day that was counted, `max` the
  *   most seen in one minute that day.
+ * - `checks` (1.50.0; owner, 20 November 2026): the checks answered, keyed `<kind>|<source>|<decision>`: kind
+ *   `token`, `wallet`, `recipient` or `transaction`; source `site`, `app`, `bots`, `public_api`, `mcp` or `other`;
+ *   decision `allow`, `review`, `block`, or `none` for an answer with no verdict. Our own traffic is not in it.
+ * - `checks_own`: the same, for our own traffic: a caller of OWN_TRAFFIC_CALLERS, the owner's key, or a call that
+ *   says `X-Noventia-Traffic: own` (the smoke test, the watch scripts).
  */
 export const METRIC_SERIES = [
   'token_checks',
@@ -112,6 +117,8 @@ export const METRIC_SERIES = [
   'limited',
   'helius_account',
   'queue',
+  'checks',
+  'checks_own',
 ] as const;
 export type MetricSeries = (typeof METRIC_SERIES)[number];
 
