@@ -219,6 +219,28 @@ export interface GrowthRule {
  * ("at least N EP") and `next.epToGo` is null; `none` gives neither. `planned` (LP, Early) and
  * `updating` (a branch whose rules are being changed) carry one sentence and no number.
  */
+/**
+ * One weekly event in the running week (rules version 4). `counting`: its condition has held since Monday, and the
+ * EP are earned when the week ends with it still held. `missed`: the condition broke this week. `not_read`: the
+ * wallets are not read far enough to say. `counted` is kept for a week that has ended.
+ */
+export type WeeklyItemState = 'counting' | 'counted' | 'missed' | 'not_read';
+export interface WeeklyGrowthItem {
+  readonly event: string;
+  readonly ep: number;
+  readonly state: WeeklyItemState;
+  readonly messageCode: string;
+  readonly text: string;
+  readonly params: Readonly<Record<string, string | number>>;
+}
+/** The ISO week now, Monday to Sunday in UTC: `week` as `2026-W50`, `from` its Monday and `to` its Sunday as dates. */
+export interface WeeklyGrowth {
+  readonly week: string;
+  readonly from: string;
+  readonly to: string;
+  readonly items: readonly WeeklyGrowthItem[];
+}
+
 export type BranchGrowth =
   | {
       readonly status: 'live';
@@ -232,6 +254,8 @@ export type BranchGrowth =
       /** Null at L5, and while the branch is frozen or flagged. */
       readonly next: { readonly level: LevelNumber; readonly atEp: number; readonly epToGo: number | null } | null;
       readonly rules: readonly GrowthRule[];
+      /** Holder only, rules version 4, from the Monday its weeks count: the running week. Absent before that Monday. */
+      readonly weekly?: WeeklyGrowth;
     }
   | { readonly status: 'planned' | 'updating'; readonly messageCode: string; readonly text: string };
 
@@ -907,6 +931,16 @@ export type ApiErrorCode =
   | 'not_found'
   | 'rate_limited'
   | 'unauthorized'
+  /** 1.50.0, the developer cabinet (docs/DEV_CABINET.md). 401: no sign-in or an expired one; an action that needs a sign-in under 60 minutes old; an email that is not verified. 403: an action done on the site only. 400: a field named in `params.field`; a referral code nobody made. 409: the account's projects or the project's live keys are at their limit (`params.max`). */
+  | 'token_missing_or_expired'
+  | 'sign_in_again'
+  | 'email_not_verified'
+  | 'web_only'
+  | 'invalid_field'
+  | 'unknown_referral_code'
+  | 'project_limit'
+  | 'key_limit'
+  | 'try_limit'
   | 'source_unavailable'
   | 'busy_today'
   /** 1.43.0 (503), only for a call with a bot's key: the bots' own share of new wallets is used for today. `Retry-After` gives the seconds until 00:00 UTC. The same wallet can be opened in the app. */

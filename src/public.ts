@@ -377,3 +377,49 @@ export interface PublicStocksResponse {
   readonly stocks: readonly PublicStockRow[];
   readonly next: string | null;
 }
+
+/** One UTC day of GET /v1/public/stats/checks. `checks` is `allow + review + block`; an answer with no verdict is counted apart in `noVerdict`. */
+export interface PublicCheckStatsDay {
+  readonly day: string;
+  readonly checks: number;
+  readonly allow: number;
+  readonly review: number;
+  readonly block: number;
+  readonly noVerdict: number;
+}
+
+/**
+ * 1.53.0. GET /v1/public/stats/checks, no key, no credit (owner, 4 and 5 December 2026): the checks answered a day
+ * and what they said, for a page of noventia.xyz. Counts by verdict and by reason only; our own traffic is not in
+ * them. The answer holds no address of any kind, whole or short.
+ *
+ * `countedSince` is the first UTC day of these counts (never before 5 December 2026, the day the public counts
+ * start), null while nothing was counted; `days` holds at most the last 7 UTC
+ * days, oldest first, today last, and no day before `countedSince`. `reasons` are the first reasons of the verdicts
+ * over the same days, the most counted first, at most 10, counted since `reasonsSince` (null: none counted yet).
+ * `recent` holds at most 10 checks, newest first: the kind, the verdict, the code of its first reason, and the time
+ * rounded down to 5 minutes; `subject` is always null. The recent checks are held in memory and start empty after a
+ * restart. `stale` is true when the counts could not be read now and the ones read before are served.
+ *
+ * `Cache-Control: public, max-age=30`; the store is counted at most once in 30 seconds. A browser may call it from
+ * https://noventia.xyz only. 429 `rate_limited` with `Retry-After` past 30 calls a minute from one address. 503
+ * `source_unavailable` when the counts cannot be read and none are held.
+ */
+export interface PublicCheckStatsResponse {
+  readonly meta: ResponseMeta;
+  readonly timezone: 'UTC';
+  readonly readAt: string;
+  readonly stale: boolean;
+  readonly countedSince: string | null;
+  readonly today: PublicCheckStatsDay;
+  readonly days: readonly PublicCheckStatsDay[];
+  readonly reasonsSince: string | null;
+  readonly reasons: readonly { readonly code: string; readonly decision: 'allow' | 'review' | 'block'; readonly count: number }[];
+  readonly recent: readonly {
+    readonly at: string;
+    readonly kind: 'token' | 'wallet' | 'recipient' | 'transaction';
+    readonly decision: 'allow' | 'review' | 'block';
+    readonly reasonCode: string | null;
+    readonly subject: null;
+  }[];
+}

@@ -87,6 +87,8 @@ export type MetricCounter = (typeof METRIC_COUNTERS)[number];
  *   decision `allow`, `review`, `block`, or `none` for an answer with no verdict. Our own traffic is not in it.
  * - `checks_own`: the same, for our own traffic: a caller of OWN_TRAFFIC_CALLERS, the owner's key, or a call that
  *   says `X-Noventia-Traffic: own` (the smoke test, the watch scripts).
+ * - `check_reasons` (1.53.0; owner, 5 December 2026): the first reason of each verdict given to a user, keyed
+ *   `<reason code>|<decision>`. Our own traffic is not in it.
  */
 export const METRIC_SERIES = [
   'token_checks',
@@ -119,6 +121,7 @@ export const METRIC_SERIES = [
   'queue',
   'checks',
   'checks_own',
+  'check_reasons',
 ] as const;
 export type MetricSeries = (typeof METRIC_SERIES)[number];
 
