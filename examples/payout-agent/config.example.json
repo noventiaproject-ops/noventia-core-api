@@ -1,0 +1,11 @@
+{
+  "rpcUrl": "https://api.devnet.solana.com",
+  "keypairFile": "<path to a devnet keypair made for this agent>",
+  "outDir": "out",
+  "checkTimeoutMs": 5000,
+  "reviewDelaySeconds": 60,
+  "secondCheckLeadSeconds": 20,
+  "payments": [
+    { "label": "supplier A", "to": "<recipient address>", "lamports": 1000000 }
+  ]
+}

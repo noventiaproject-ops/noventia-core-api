@@ -45,6 +45,36 @@ Errors arrive as `CoreApiError`, which carries `status`, `code` and `retryAfter`
 * `upstream_failed` (502), the relay: the call was forwarded and the RPC did not answer. A sent transaction may still have reached the network: check its signature status, never send it again.
 * `origin_not_allowed` (403): the request came from a browser page whose origin is not allowed. Nothing was done.
 
+## The check before signing
+
+For a backend or an agent with a key of the public check API. Three calls, one result shape:
+
+```ts
+import { createCheckClient } from '@noventia/core-api';
+
+const noventia = createCheckClient({ apiKey: process.env.NOVENTIA_API_KEY ?? '', timeoutMs: 5_000 });
+
+const r = await noventia.recipient({ from: payer, to: recipient, amount: '1000000' });
+// r.decision: 'allow' | 'review' | 'block' | 'unavailable'
+// r.complete, r.reasons (each with code, text, proofs), r.response (the whole answer), r.ms
+
+const t = await noventia.token(mint);            // depth 'mint'; { depth: 'full' } reads the creator's history too
+const w = await noventia.wallet(address);
+```
+
+| Result | Meaning |
+|---|---|
+| `allow` with `complete: true` | no warning found, everything read |
+| `review` | a warning of the lower levels, or a part was not read; `reasons` name it |
+| `block` | the strongest advice the check gives |
+| `unavailable` | no usable answer: `unavailable.kind` is `timeout`, `network`, `http` or `malformed`, with the status, the API's code and `retryAfter` when they came |
+
+**Fail-open with a timeout.** A call gives up after `timeoutMs` (5 seconds unless set) and then returns `unavailable`; it does not throw and does not hang the caller. What happens next is your rule. A wallet can go on and tell the person that nothing was checked. An agent that pays on its own should send nothing, or hold the payment. With `failOpen: false` the same cases throw `CheckUnavailableError`.
+
+A request that is wrong in itself (400, 401, 403, 404, 422: an address that is no address, a key that is refused) throws `CheckRequestError` in both modes, so that a refused key is not read as "not checked".
+
+A verdict is advice. Noventia holds no funds and signs nothing; your code decides what each decision means. A full example, an agent that checks before each payout and sends through a vault with a timer on `review`, is in `examples/payout-agent`.
+
 ## Rules every answer keeps
 
 * No total across branches: EP and levels sit inside a branch standing only.
@@ -57,6 +87,7 @@ Errors arrive as `CoreApiError`, which carries `status`, `code` and `retryAfter`
 
 Version 1 only grows: new optional fields, never a renamed or removed one. A breaking change would be a new major version and a new path, `/v2`.
 
+* **1.55.0:** the check client, `createCheckClient` (`check.ts`): `recipient`, `token` and `wallet` against the public check API with one result shape (`CheckResult`), a timeout, and `unavailable` as a result when no answer comes. No change to the API or to any type.
 * **1.54.1:** `GET /v1/public/stats/checks`: the public counts start on 5 December 2026. `countedSince` is that day or a later one, and no earlier day is counted or served. No field changed.
 * **1.54.0:** the developer cabinet: `GET /v1/dev/projects/{id}/checks?days=7|30` (a project's checks a day by verdict and its last checks, kept 7 days, with the subject in the short form only) and `GET /v1/dev/admin/metrics?days=7|30` for the owner (calls, failed calls, verdicts, latency, top reasons, by day and by project). `docs/DEV_CABINET.md`. New message code `error.invalid_field.days_is_7_or_30`. Migration 028.
 * **1.53.0:** `GET /v1/public/stats/checks`, no key and no credit: the checks answered a day and what they said (`PublicCheckStatsResponse`): `today` and up to 7 UTC `days` with `checks`, `allow`, `review`, `block`, `noVerdict`; `reasons`, the most counted first reasons of the verdicts; `recent`, up to 10 checks as kind, verdict, first reason code and time in 5-minute steps. No address of any kind, `subject` always null; our own traffic is not counted. New metric series `check_reasons`. A browser from https://noventia.xyz only; 30 calls a minute from one address; `Cache-Control: public, max-age=30`.

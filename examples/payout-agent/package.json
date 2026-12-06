@@ -1,0 +1,25 @@
+{
+  "name": "noventia-payout-agent-example",
+  "version": "0.1.0",
+  "description": "Example: an agent that asks the Noventia recipient check before each payout and sends through a vault with a timer on review. Devnet only.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "tsx src/run.ts",
+    "test": "tsx --test test/agent.test.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@noventia/core-api": "file:../..",
+    "@solana/web3.js": "1.98.4"
+  },
+  "devDependencies": {
+    "@types/node": "20.17.10",
+    "tsx": "4.19.2",
+    "typescript": "6.0.3"
+  }
+}
