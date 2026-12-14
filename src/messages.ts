@@ -238,7 +238,7 @@ export const CORE_MESSAGES = {
   'error.too_many_wallets.a_passport_holds_at_most_wallets': 'A passport holds at most {max_linked_wallets} wallets.',
   'error.try_limit.the_trial_checks_of_today_are_used': 'The trial checks of today are used. They open again at {reset_at}.',
   'error.unauthorized.the_passport_calls_need_the_app_key': 'The passport calls need the app key.',
-  'error.unauthorized.this_call_needs_a_key_get_one_in_the_cabinet': 'This call needs a key. Get one at noventia.xyz/dashboard.',
+  'error.unauthorized.this_call_needs_a_key_get_one_in_the_cabinet': 'This call needs a key. Get one at noventia.xyz/cabinet.',
   'error.unauthorized.this_call_needs_a_partner_key': 'This call needs a partner key.',
   'error.unauthorized.this_call_needs_the_app_key_or': 'This call needs the app key or a bot key.',
   'error.unauthorized.this_call_needs_the_key_of_the': 'This call needs the key of the app, which links wallets by their owners\' signatures.',
