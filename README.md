@@ -9,7 +9,7 @@ The API answers with facts, each carrying its proof: a Solana transaction, or an
 Pin a tag:
 
 ```json
-"@noventia/core-api": "github:noventiaproject-ops/noventia-core-api#v1.55.0"
+"@noventia/core-api": "github:noventiaproject-ops/noventia-core-api#v1.55.1"
 ```
 
 The package ships TypeScript source. Expo and Metro compile it as they are. In Next.js, add it to `transpilePackages`.
@@ -87,6 +87,7 @@ A verdict is advice. Noventia holds no funds and signs nothing; your code decide
 
 Version 1 only grows: new optional fields, never a renamed or removed one. A breaking change would be a new major version and a new path, `/v2`.
 
+* **1.55.1:** a text only: the message of a call without a key points to `noventia.xyz/cabinet`. No code or field changes.
 * **1.55.0:** the check client, `createCheckClient` (`check.ts`): `recipient`, `token` and `wallet` against the public check API with one result shape (`CheckResult`), a timeout, and `unavailable` as a result when no answer comes. No change to the API or to any type.
 * **1.54.1:** `GET /v1/public/stats/checks`: the public counts start on 5 December 2026. `countedSince` is that day or a later one, and no earlier day is counted or served. No field changed.
 * **1.54.0:** the developer cabinet: `GET /v1/dev/projects/{id}/checks?days=7|30` (a project's checks a day by verdict and its last checks, kept 7 days, with the subject in the short form only) and `GET /v1/dev/admin/metrics?days=7|30` for the owner (calls, failed calls, verdicts, latency, top reasons, by day and by project). `docs/DEV_CABINET.md`. New message code `error.invalid_field.days_is_7_or_30`. Migration 028.
