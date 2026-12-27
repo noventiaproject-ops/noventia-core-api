@@ -21,6 +21,11 @@ export function vaultAddress(program: PublicKey, sender: PublicKey, nonce: numbe
   return PublicKey.findProgramAddressSync([n, sender.toBuffer()], program);
 }
 
+/** The pause account of the program, PDA(["PAUS", program], program). It is the last account of every SOL create. */
+export function pauseAddress(program: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from('PAUS'), program.toBuffer()], program)[0];
+}
+
 /** The 32 bytes of create: [0, nonce u32, bump, 0, 0, amount u64, delay u64, rent u64], little-endian. */
 export function createData(nonce: number, bump: number, lamports: bigint, delaySeconds: number, rent: bigint): Buffer {
   const d = Buffer.alloc(32);
@@ -88,6 +93,7 @@ export async function devnetChain(o: { readonly rpcUrl: string; readonly payer: 
         { pubkey: found.vault, isSigner: false, isWritable: true },
         { pubkey: new PublicKey(to), isSigner: false, isWritable: false },
         { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        { pubkey: pauseAddress(program), isSigner: false, isWritable: false },
       ] })]);
       if (tx.result !== 'success') return tx;
       for (let i = 0; i < 8; i += 1) {

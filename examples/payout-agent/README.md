@@ -35,7 +35,8 @@ NOVENTIA_API_KEY=<your key> npm start -- config.json
 
 - The key is read from the environment and is not written or printed.
 - Use a devnet keypair made for the agent, funded from the devnet faucet. Keep wallets that hold anything of value away from it.
-- `lamports` is at least 1,000,000 for a payment that may go through the vault (the program's minimum).
+- `lamports` is from 1,000,000 to 5,000,000,000 for a payment that may go through the vault: the program's minimum and
+  its ceiling of 5 SOL for one vault. While the program's upgrade authority has paused new vaults, a create is refused.
 - `reviewDelaySeconds` is 30 or more; the program accepts up to 86,400.
 - `checkTimeoutMs` is how long the agent waits for a check (5,000 unless set).
 
